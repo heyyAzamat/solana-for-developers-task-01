@@ -40,6 +40,24 @@ cargo test --workspace --locked
 | `create_token_account` | создаёт associated token account владельца |
 | `mint_tokens` | выпускает токены, подписывает mint authority |
 | `transfer_tokens` | переводит токены через `transfer_checked` |
+| `burn_tokens` | сжигает токены владельца через `burn_checked` |
+
+### Проверки `burn_tokens`
+
+Все проверки выполняет программа, непроверенных аккаунтов (`UncheckedAccount`) в инструкции нет.
+
+| Аккаунт | Ограничение | Ошибка |
+| --- | --- | --- |
+| `authority` | `Signer` | 3010 `AccountNotSigner` |
+| `mint` | `mut`, `mint::token_program = token_program` | 2022 `ConstraintMintTokenProgram` |
+| `token_account` | `mut`, `token::mint = mint` | 2014 `ConstraintTokenMint` |
+| `token_account` | `token::authority = authority` | 2015 `ConstraintTokenOwner` |
+| `token_account` | `token::token_program = token_program` | 2021 `ConstraintTokenTokenProgram` |
+| `token_program` | `Interface<TokenInterface>`: только Token Program или Token-2022 | 3008 `InvalidProgramId` |
+
+В обработчике проверяются `amount > 0` (6000 `AmountMustBePositive`) и достаточный баланс (6002 `InsufficientBalance`). Decimals для `burn_checked` берутся из mint, а не от клиента.
+
+Сжигать может только владелец token account. Delegate намеренно не поддерживается.
 
 ## Тесты
 
@@ -51,6 +69,7 @@ cargo test --workspace --locked
 | `create_token_account.rs` | owner, mint, token program, нулевой баланс | token program не от этого mint |
 | `mint_tokens.rs` | рост баланса получателя и supply | нулевая сумма, чужой authority, другой mint |
 | `transfer_tokens.rs` | оба баланса изменились, supply прежний | нулевая сумма, чужой authority, другой mint (в `mint` и в `destination`), одинаковые source и destination |
+| `burn_tokens.rs` | баланс и supply уменьшились на одну сумму, сжигание всего баланса | нулевая сумма, чужой authority, нет подписи, другой mint, недостаточный баланс, чужая token program |
 
 Общий код тестов лежит в `tests/common/mod.rs`.
 

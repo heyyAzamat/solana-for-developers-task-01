@@ -268,3 +268,21 @@ pub fn transfer_tokens_ix(
         instruction::TransferTokens { amount },
     )
 }
+
+pub fn burn_tokens_ix(
+    authority: Pubkey,
+    mint: Pubkey,
+    token_account: Pubkey,
+    token_program: Pubkey,
+    amount: u64,
+) -> Instruction {
+    build(
+        accounts::BurnTokens {
+            authority,
+            mint,
+            token_account,
+            token_program,
+        },
+        instruction::BurnTokens { amount },
+    )
+}
