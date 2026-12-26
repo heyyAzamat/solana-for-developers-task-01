@@ -1,71 +1,53 @@
-use anchor_lang::{InstructionData, ToAccountMetas};
-use litesvm::LiteSVM;
+mod common;
+
+use anchor_lang::solana_program::program_option::COption;
+use common::*;
+use solana_instruction_error::InstructionError;
 use solana_keypair::Keypair;
-use solana_message::{AccountMeta, Instruction, Message};
 use solana_signer::Signer;
-use solana_transaction::Transaction;
-use std::{fs, path::PathBuf};
-
-const DECIMALS: u8 = 6;
-
-fn program_bytes() -> Vec<u8> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/deploy/solana_level_1_token_starter.so");
-    fs::read(&path).unwrap_or_else(|error| {
-        panic!(
-            "Build the program with `anchor build` before running tests. Could not read {}: {error}",
-            path.display()
-        )
-    })
-}
+use solana_transaction_error::TransactionError;
 
 #[test]
 fn creates_token_2022_mint() {
-    let program_id = solana_level_1_token_starter::ID;
-    let token_program = anchor_spl::token_2022::ID;
-    let mut svm = LiteSVM::new();
-    svm.add_program(program_id, &program_bytes())
-        .expect("program must load");
+    let mut env = TestEnv::new();
+    let authority = env.authority.pubkey();
+    let mint = env.create_mint(TOKEN_2022);
 
-    let payer = Keypair::new();
-    let authority = Keypair::new();
-    let mint = Keypair::new();
-    svm.airdrop(&payer.pubkey(), 1_000_000_000)
-        .expect("airdrop must succeed");
-
-    let accounts = solana_level_1_token_starter::accounts::CreateToken {
-        payer: payer.pubkey(),
-        authority: authority.pubkey(),
-        mint: mint.pubkey(),
-        token_program,
-        system_program: anchor_lang::system_program::ID,
-    };
-    let instruction = Instruction {
-        program_id,
-        accounts: accounts
-            .to_account_metas(None)
-            .into_iter()
-            .map(|meta| AccountMeta {
-                pubkey: meta.pubkey,
-                is_signer: meta.is_signer,
-                is_writable: meta.is_writable,
-            })
-            .collect(),
-        data: solana_level_1_token_starter::instruction::CreateToken { decimals: DECIMALS }.data(),
-    };
-    let blockhash = svm.latest_blockhash();
-    let message = Message::new(&[instruction], Some(&payer.pubkey()));
-    let transaction = Transaction::new(&[&payer, &authority, &mint], message, blockhash);
-
-    svm.send_transaction(transaction)
-        .expect("create_token must succeed");
-
-    let mint_account = svm.get_account(&mint.pubkey()).expect("mint must exist");
-    assert_eq!(mint_account.owner, token_program);
-    assert!(!mint_account.data.is_empty());
+    assert_eq!(env.program_owner(mint), TOKEN_2022);
+    let state = env.mint(mint);
+    assert_eq!(state.decimals, DECIMALS);
+    assert_eq!(state.mint_authority, COption::Some(authority));
+    assert_eq!(state.freeze_authority, COption::Some(authority));
+    assert_eq!(state.supply, 0);
+    assert!(state.is_initialized);
 }
 
-// Student work for task/01-tests:
-// 1. Assert decimals, mint authority and supply, not only account existence.
-// 2. Cover create_token_account, mint_tokens and transfer_tokens end-to-end.
-// 3. Add failures for zero amount, wrong authority, wrong mint and same source/destination.
+#[test]
+fn rejects_existing_mint() {
+    let mut env = TestEnv::new();
+    let authority = env.authority.insecure_clone();
+    let mint = Keypair::new();
+    let ix = |decimals| {
+        create_token_ix(
+            env.payer.pubkey(),
+            authority.pubkey(),
+            mint.pubkey(),
+            TOKEN_2022,
+            decimals,
+        )
+    };
+    let (first, second) = (ix(DECIMALS), ix(DECIMALS + 1));
+    env.send(first, &[&authority, &mint])
+        .expect("first create_token must succeed");
+
+    let before = env.snapshot(&[mint.pubkey()]);
+    let failure = env
+        .send(second, &[&authority, &mint])
+        .expect_err("the same mint cannot be created twice");
+    // System program error 0: account already in use.
+    assert_eq!(
+        failure.err,
+        TransactionError::InstructionError(0, InstructionError::Custom(0))
+    );
+    assert_eq!(env.snapshot(&[mint.pubkey()]), before);
+}

@@ -1,105 +1,61 @@
-# Solana Level 1 Token Starter
+# Solana Level 1: токен-программа на Anchor
 
-Учебный starter для итоговых заданий первого уровня курса Superteam KZ. Он показывает современный минимальный каркас токен-программы без привязки к legacy JavaScript SDK.
+Решение итоговых заданий курса Superteam KZ «Solana для разработчиков». Основа: [starter-проект](https://github.com/SuperteamKZ/education).
 
-> Это исходная точка, а не готовое решение. Не работайте напрямую в ветке `main`: для каждого задания создавайте отдельную ветку.
+| Задание | Ветка | Что добавлено |
+| --- | --- | --- |
+| 1 | `task/01-tests` | тесты всех инструкций токен-программы |
+| 2 | `task/02-burn` | инструкция `burn_tokens` |
+| 3 | `task/03-escrow` | программа `programs/escrow` |
 
-## Как получить проект через GitHub
+Каждая следующая ветка продолжает предыдущую.
 
-Если вы ещё не работали с GitHub:
+## Версии
 
-1. Нажмите **Fork** в правом верхнем углу страницы и создайте копию репозитория в своём аккаунте.
-2. На странице своей копии нажмите **Code** и скопируйте HTTPS-ссылку.
-3. Выполните в терминале:
+| Инструмент | Версия |
+| --- | --- |
+| Anchor CLI и crates | 1.1.2 |
+| Solana CLI | 3.1.10 |
+| Rust | 1.89.0 (`rust-toolchain.toml`) |
+| LiteSVM | 0.10.0 |
 
-   ```bash
-   git clone <ссылка-на-ваш-fork>
-   cd education
-   git checkout -b task/01-tests
-   ```
+Токены в тестах создаются через Token-2022. Код программы использует `anchor_spl::token_interface`, переводы идут только через `transfer_checked`.
 
-4. После выполнения задания сохраните изменения:
-
-   ```bash
-   git add .
-   git commit -m "Complete task 01 tests"
-   git push -u origin task/01-tests
-   ```
-
-5. Отправьте преподавателю ссылку на ветку `task/01-tests` или на последний commit.
-
-Не знаете Git? Для этих заданий достаточно операций `clone`, `checkout -b`, `add`, `commit` и `push`; команды выше можно использовать как готовый сценарий.
-
-## Задание 1 — покрыть токен-программу тестами
-
-В проекте уже есть минимальный LiteSVM-тест `create_token`. Его нужно усилить и добавить тесты остальных реализованных инструкций.
-
-### Что нужно сделать
-
-- В тесте `create_token` проверить `decimals`, mint authority, supply и владельца mint, а не только наличие аккаунта.
-- Покрыть `create_token_account`: проверить владельца token account, mint и token program.
-- Покрыть `mint_tokens`: проверить изменение баланса получателя и общего supply.
-- Покрыть `transfer_tokens`: проверить оба баланса и неизменность общего supply.
-- Добавить негативные сценарии: нулевая сумма, неверный authority, другой mint и одинаковые source/destination.
-- Обновить README в своём fork: указать версии, команды запуска и кратко описать добавленные тесты.
-
-### Готовность задания
-
-Чистый checkout вашей ветки должен проходить:
+## Запуск
 
 ```bash
 anchor build --ignore-keys
 cargo test --workspace --locked
 ```
 
-Флаг `--ignore-keys` нужен только потому, что локальный program keypair намеренно не хранится в учебном репозитории. Для собственного devnet-деплоя создайте keypair локально и синхронизируйте ID командой `anchor keys sync`, но не добавляйте файл keypair в Git.
+`--ignore-keys` нужен, потому что keypair программы намеренно не хранится в Git. Тесты загружают `.so` из `target/deploy`, поэтому сборка идёт первой.
 
-Не публикуйте keypair, seed phrase, приватные ключи или `.env` с секретами.
+Ожидаемый результат: сборка без ошибок, все тесты со статусом `ok`, `0 failed`. Те же команды выполняет GitHub Actions (`.github/workflows/ci.yml`).
 
-Следующие задания выполняются в ветках `task/02-burn` и `task/03-escrow`. Их условия выдаются на учебной платформе; готовой реализации в starter нет.
+## Токен-программа
 
-## Зафиксированный стек
+| Инструкция | Что делает |
+| --- | --- |
+| `create_token` | создаёт mint с заданными decimals и authority |
+| `create_token_account` | создаёт associated token account владельца |
+| `mint_tokens` | выпускает токены, подписывает mint authority |
+| `transfer_tokens` | переводит токены через `transfer_checked` |
 
-- Anchor CLI и crates: `1.1.2`
-- Solana CLI: `3.1.10`
-- Rust: `1.89.0`
-- тесты программ: Rust + LiteSVM `0.10.0`
-- токены: `anchor_spl::token_interface`, совместимый с Token Program и Token-2022
-- рекомендуемый клиент для нового TypeScript-кода: `@solana/kit`
+## Тесты
 
-`@solana/web3.js` относится к legacy-стеку. TypeScript-клиент Anchor `@anchor-lang/core` по-прежнему зависит от `@solana/web3.js` v1, поэтому в этом starter тесты написаны на Rust и LiteSVM. Для нового клиентского приложения используйте `@solana/kit`, если задание явно не требует другого.
+Каждый негативный тест проверяет точный код ошибки и то, что mint и token accounts не изменились ни на байт.
 
-Оригинальный Token Program остается рабочим и широко используется. Для новых токенов в учебных заданиях используйте Token-2022, а program-код пишите через `token_interface`, чтобы сохранить совместимость с обоими Token Program.
+| Файл | Успешный сценарий | Отказы |
+| --- | --- | --- |
+| `create_token.rs` | decimals, mint и freeze authority, supply, программа-владелец | повторное создание того же mint |
+| `create_token_account.rs` | owner, mint, token program, нулевой баланс | token program не от этого mint |
+| `mint_tokens.rs` | рост баланса получателя и supply | нулевая сумма, чужой authority, другой mint |
+| `transfer_tokens.rs` | оба баланса изменились, supply прежний | нулевая сумма, чужой authority, другой mint (в `mint` и в `destination`), одинаковые source и destination |
 
-## Что уже реализовано
+Общий код тестов лежит в `tests/common/mod.rs`.
 
-- создание mint с выбранной token-программой;
-- создание associated token account;
-- выпуск токенов через `mint_to`;
-- перевод через `transfer_checked`;
-- проверки положительной суммы, полномочий, mint и token program на уровне Anchor accounts constraints;
-- один эталонный LiteSVM-тест создания Token-2022 mint.
+Одинаковые source и destination Anchor 1.x отклоняет сам (`ConstraintDuplicateMutableAccount`, 2040), ещё до собственной проверки программы `SourceEqualsDestination`. Тест фиксирует именно это поведение.
 
-Функции `burn_tokens` и Escrow намеренно отсутствуют: студент реализует их в следующих заданиях.
+## Безопасность
 
-## Быстрый старт
-
-1. Установите версии из раздела «Зафиксированный стек» через AVM, rustup и официальный Solana installer.
-2. Для локального прохождения заданий выполните `anchor build --ignore-keys`. Для собственного devnet-деплоя создайте локальный program keypair и выполните `anchor keys sync`. Не коммитьте keypair или seed phrase.
-3. После первой сборки выполните `cargo test --workspace --locked`.
-4. Разрабатывайте каждое задание в отдельной ветке: `task/01-tests`, `task/02-burn`, `task/03-escrow`.
-
-Тест загружает собранный файл `target/deploy/solana_level_1_token_starter.so`, поэтому перед первым `cargo test` нужен `anchor build --ignore-keys`.
-
-## Правила сдачи
-
-- сдавайте публичную ссылку на GitHub-репозиторий и указывайте ветку или commit SHA;
-- добавьте в README команды сборки и тестирования, ожидаемый результат и краткое описание архитектуры;
-- не добавляйте в репозиторий private keys, seed phrases, `.env` с секретами или файлы keypair;
-- не используйте `@solana/web3.js` в новом клиентском коде;
-- для переводов токенов используйте `transfer_checked`, а не unchecked transfer;
-- не подменяйте проверки полномочий только клиентской логикой: все критичные инварианты должны проверяться программой.
-
-## Что считается современным решением
-
-Современность здесь определяется не только номером версии. Решение должно использовать строгие account constraints, проверяемые state transitions, Token-2022 для нового токена, `token_interface` для совместимости, `transfer_checked` для переводов и воспроизводимые LiteSVM-тесты. Если официальные стабильные рекомендации Solana или Anchor изменятся, студент должен зафиксировать выбранные версии и объяснить отклонение в README.
+В репозитории нет keypair, seed phrase и `.env`: `target/`, `.keys/` и `*.json` исключены через `.gitignore`. Правила описаны в [SECURITY.md](SECURITY.md).

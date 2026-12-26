@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "task/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  ANCHOR_VERSION: 1.1.2
+  SOLANA_VERSION: 3.1.10
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust from rust-toolchain.toml
+        run: rustup toolchain install
+
+      - name: Install Solana CLI
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v${SOLANA_VERSION}/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Anchor CLI
+        id: anchor
+        uses: actions/cache@v4
+        with:
+          path: ~/anchor-cli
+          key: anchor-cli-${{ env.ANCHOR_VERSION }}-${{ runner.os }}
+
+      - name: Install Anchor CLI
+        if: steps.anchor.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev pkg-config
+          cargo install anchor-cli --version "$ANCHOR_VERSION" --locked --root ~/anchor-cli
+
+      - run: echo "$HOME/anchor-cli/bin" >> "$GITHUB_PATH"
+
+      - name: Versions
+        run: rustc --version && solana --version && anchor --version
+
+      - run: cargo fmt --all --check
+      - run: anchor build --ignore-keys
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
