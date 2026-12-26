@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Rust from rust-toolchain.toml
         run: rustup toolchain install
@@ -30,7 +30,7 @@ jobs:
 
       - name: Cache Anchor CLI
         id: anchor
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/anchor-cli
           key: anchor-cli-${{ env.ANCHOR_VERSION }}-${{ runner.os }}
@@ -40,7 +40,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libudev-dev pkg-config
-          cargo install anchor-cli --version "$ANCHOR_VERSION" --locked --root ~/anchor-cli
+          # The CLI itself needs a newer compiler than the project, which stays on 1.89.0.
+          rustup toolchain install stable --profile minimal
+          cargo +stable install anchor-cli --version "$ANCHOR_VERSION" --locked --root ~/anchor-cli
 
       - run: echo "$HOME/anchor-cli/bin" >> "$GITHUB_PATH"
 
